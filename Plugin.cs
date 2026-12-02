@@ -112,4 +112,21 @@ public sealed class Plugin : IBotCommand {
    }
 
    Task task = (Task)genericMethod.Invoke(handler, invokeArgs)!;
-   await task.Conf
+   await task.ConfigureAwait(false);
+
+   object? response = task.GetType().GetProperty("Result")?.GetValue(task);
+   if (response == null) {
+    return "Steam не ответил (проверь прокси или статус аккаунта).";
+   }
+
+   object? content = response.GetType().GetProperty("Content")?.GetValue(response);
+   string raw = content?.ToString() ?? "";
+
+   return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
+    ? "Успешно отправлен!"
+    : $"Ответ Steam: {raw}";
+  } catch (Exception ex) {
+   return $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+  }
+ }
+}
