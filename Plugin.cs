@@ -79,7 +79,6 @@ public sealed class Plugin : IBotCommand {
   try {
    Uri profileUri = new UriBuilder("https", "steamcommunity.com", 443, $"profiles/{targetId}/").Uri;
    Uri postUri = new UriBuilder("https", "steamcommunity.com", 443, $"comment/Profile/post/{targetId}/-1/").Uri;
-   await bot.ArchiWebHandler.UrlGetToHtmlDocumentWithSession(profileUri, cancellationToken: cancellationToken);
 
    Dictionary<string, string> data = new() {
     { "comment", text },
