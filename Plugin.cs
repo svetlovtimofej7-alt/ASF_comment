@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Composition;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Plugins.Interfaces;
 using ArchiSteamFarm.Steam;
+using ArchiSteamFarm.Steam.Interaction;
+using ArchiSteamFarm.Steam.Security;
 
 namespace ASFCommentPlugin;
 
@@ -16,13 +19,13 @@ public sealed class Plugin : IBotCommand {
  public string Name => nameof(Plugin);
  public Version Version => typeof(Plugin).Assembly.GetName().Version ?? new Version(1, 0, 0, 0);
 
- public Task OnLoaded() {
+ public Task OnLoaded(CancellationToken cancellationToken = default) {
   ASF.ArchiLogger.LogGenericInfo("ASFCommentPlugin загружен! Команда: comment <бот/ASF> <SteamID64> [текст]");
   return Task.CompletedTask;
  }
 
- public async Task<string?> OnBotCommand(Bot bot, Bot.EAccess access, string message, string[] args, ulong steamID = 0) {
-  if (access < Bot.EAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
+ public async Task<string?> OnBotCommand(Bot bot, EBotAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
+  if (access < EBotAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
    return null;
   }
 
@@ -64,7 +67,7 @@ public sealed class Plugin : IBotCommand {
    if (index < bots.Count) {
     int delaySec = Rng.Next(35, 56);
     ASF.ArchiLogger.LogGenericInfo($"Пауза {delaySec} сек. перед следующим ботом...");
-    await Task.Delay(delaySec * 1000);
+    await Task.Delay(delaySec * 1000, cancellationToken);
    }
   }
 
