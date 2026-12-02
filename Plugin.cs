@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Composition;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
@@ -78,58 +79,54 @@ public sealed class Plugin : IBotCommand {
 
  private static async Task<string> PostCommentAsync(object bot, ulong targetId, string text) {
   try {
+   Uri communityUri = new UriBuilder("https", "steamcommunity.com", 443).Uri;
    Uri profileUri = new UriBuilder("https", "steamcommunity.com", 443, $"profiles/{targetId}/").Uri;
    Uri postUri = new UriBuilder("https", "steamcommunity.com", 443, $"comment/Profile/post/{targetId}/-1/").Uri;
 
-   Dictionary<string, string> data = new() {
-    { "comment", text },
-    { "count", "6" },
-    { "feature2", "-1" }
+   object? handler = bot.GetType().GetProperty("ArchiWebHandler", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(bot);
+   object? webBrowser = handler?.GetType().GetProperty("WebBrowser", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(handler);
+   CookieContainer? cookies = webBrowser?.GetType().GetProperty("CookieContainer", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(webBrowser) as CookieContainer;
+
+   if (cookies == null) {
+    return "CookieContainer не найден.";
+   }
+
+   object? botConfig = bot.GetType().GetProperty("BotConfig", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(bot);
+   WebProxy? proxy = botConfig?.GetType().GetProperty("WebProxy", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(botConfig) as WebProxy;
+
+   using HttpClientHandler httpHandler = new() {
+    CookieContainer = cookies,
+    UseCookies = true,
+    Proxy = proxy,
+    UseProxy = proxy != null
    };
 
-   PropertyInfo? prop = bot.GetType().GetProperty("ArchiWebHandler", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-   object? handler = prop?.GetValue(bot);
-   if (handler == null) {
-    return "ArchiWebHandler не найден.";
+   using HttpClient client = new(httpHandler);
+   client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+
+   await client.GetAsync(profileUri);
+
+   string? sessionId = cookies.GetCookies(communityUri)["sessionid"]?.Value;
+   if (string.IsNullOrEmpty(sessionId)) {
+    return "Не получен sessionid (проверь прокси или статус сессии).";
    }
 
-   MethodInfo? method = handler.GetType()
-    .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-    .FirstOrDefault(m => m.Name == "UrlPostToJsonObjectWithSession" && m.IsGenericMethodDefinition);
+   using FormUrlEncodedContent content = new(new Dictionary<string, string> {
+    { "comment", text },
+    { "count", "6" },
+    { "sessionid", sessionId },
+    { "feature2", "-1" }
+   });
 
-   if (method == null) {
-    return "Метод UrlPostToJsonObjectWithSession не найден.";
-   }
+   using HttpRequestMessage req = new(HttpMethod.Post, postUri) { Content = content };
+   req.Headers.Referrer = profileUri;
 
-   MethodInfo genericMethod = method.MakeGenericMethod(typeof(JsonElement));
-   ParameterInfo[] pars = genericMethod.GetParameters();
-   object?[] invokeArgs = new object?[pars.Length];
-   invokeArgs[0] = postUri;
-
-   for (int i = 1; i < pars.Length; i++) {
-    if (pars[i].Name == "data") {
-     invokeArgs[i] = data;
-    } else if (pars[i].Name == "referer") {
-     invokeArgs[i] = profileUri;
-    } else {
-     invokeArgs[i] = pars[i].HasDefaultValue ? pars[i].DefaultValue : null;
-    }
-   }
-
-   Task task = (Task)genericMethod.Invoke(handler, invokeArgs)!;
-   await task.ConfigureAwait(false);
-
-   object? response = task.GetType().GetProperty("Result")?.GetValue(task);
-   if (response == null) {
-    return "Steam не ответил (проверь прокси или статус аккаунта).";
-   }
-
-   object? content = response.GetType().GetProperty("Content")?.GetValue(response);
-   string raw = content?.ToString() ?? "";
+   using HttpResponseMessage resp = await client.SendAsync(req);
+   string raw = await resp.Content.ReadAsStringAsync();
 
    return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
     ? "Успешно отправлен!"
-    : $"Ответ Steam: {raw}";
+    : $"Ответ Steam ({(int)resp.StatusCode}): {raw}";
   } catch (Exception ex) {
    return $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
   }
