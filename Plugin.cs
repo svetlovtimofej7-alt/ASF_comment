@@ -77,9 +77,8 @@ public sealed class Plugin : IBotCommand {
 
  private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text, CancellationToken cancellationToken) {
   try {
-   Uri profileUri = new("https://" + ":steamcommunity.com/profiles/" + targetId + "/");
-   Uri postUri = new("https://" + ":steamcommunity.com/comment/Profile/post/" + targetId + "/-1/");
-
+   Uri profileUri = new UriBuilder("https", "steamcommunity.com", 443, $"profiles/{targetId}/").Uri;
+   Uri postUri = new UriBuilder("https", "steamcommunity.com", 443, $"comment/Profile/post/{targetId}/-1/").Uri;
    await bot.ArchiWebHandler.UrlGetToHtmlDocumentWithSession(profileUri, cancellationToken: cancellationToken);
 
    Dictionary<string, string> data = new() {
