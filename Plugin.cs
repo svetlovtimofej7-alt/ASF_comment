@@ -24,8 +24,8 @@ public sealed class Plugin : IBotCommand {
   return Task.CompletedTask;
  }
 
- public async Task<string?> OnBotCommand(Bot bot, EBotAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
-  if (access < EBotAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
+ public async Task<string?> OnBotCommand(Bot bot, EBotUserAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
+  if (access < EBotUserAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
    return null;
   }
 
