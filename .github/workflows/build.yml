@@ -10,11 +10,11 @@ jobs:
           dotnet-version: '11.0.x'
           dotnet-quality: 'preview'
       - name: Download ASF
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          URL=$(curl -s https://github.com | grep -o 'https://[^"]*ASF-win-x64.zip' | head -n 1)
-          echo "Downloading $URL"
-          curl -fL -o asf.zip "$URL"
-          unzip asf.zip -d asf
+          gh release download 7.0.0.11 -R JustArchiNET/ArchiSteamFarm -p "ASF-win-x64.zip"
+          unzip ASF-win-x64.zip -d asf
       - run: dotnet publish -c Release -o out
       - uses: actions/upload-artifact@v4
         with:
