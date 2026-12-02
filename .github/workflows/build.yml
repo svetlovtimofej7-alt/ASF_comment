@@ -3,6 +3,8 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -16,7 +18,9 @@ jobs:
           gh release download 7.0.0.11 -R JustArchiNET/ArchiSteamFarm -p "ASF-generic.zip"
           unzip ASF-generic.zip -d asf
       - run: dotnet publish -c Release -o out
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ASFCommentPlugin
-          path: out/ASFCommentPlugin.dll
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v1.0 --yes || true
+          gh release create v1.0 out/ASFCommentPlugin.dll --title "ASFCommentPlugin v1.0" --notes "Ready"
