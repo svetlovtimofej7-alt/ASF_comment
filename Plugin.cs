@@ -4,8 +4,8 @@ using System.Composition;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
@@ -92,41 +92,46 @@ public sealed class Plugin : IBotCommand {
    }
 
    object? botConfig = bot.GetType().GetProperty("BotConfig", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(bot);
-   WebProxy? proxy = botConfig?.GetType().GetProperty("WebProxy", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(botConfig) as WebProxy;
+   IWebProxy? proxy = botConfig?.GetType().GetProperty("WebProxy", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(botConfig) as IWebProxy;
 
-   using HttpClientHandler httpHandler = new() {
-    CookieContainer = cookies,
-    UseCookies = true,
-    Proxy = proxy,
-    UseProxy = proxy != null
-   };
-
-   using HttpClient client = new(httpHandler);
-   client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
-
-   await client.GetAsync(profileUri);
+#pragma warning disable SYSLIB0014
+   HttpWebRequest getReq = WebRequest.CreateHttp(profileUri);
+#pragma warning restore SYSLIB0014
+   getReq.CookieContainer = cookies;
+   getReq.Proxy = proxy;
+   getReq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+   using (WebResponse getResp = await getReq.GetResponseAsync()) { }
 
    string? sessionId = cookies.GetCookies(communityUri)["sessionid"]?.Value;
    if (string.IsNullOrEmpty(sessionId)) {
     return "Не получен sessionid (проверь прокси или статус сессии).";
    }
 
-   using FormUrlEncodedContent content = new(new Dictionary<string, string> {
-    { "comment", text },
-    { "count", "6" },
-    { "sessionid", sessionId },
-    { "feature2", "-1" }
-   });
+   string postBody = $"comment={Uri.EscapeDataString(text)}&count=6&sessionid={Uri.EscapeDataString(sessionId)}&feature2=-1";
+   byte[] bodyBytes = Encoding.UTF8.GetBytes(postBody);
 
-   using HttpRequestMessage req = new(HttpMethod.Post, postUri) { Content = content };
-   req.Headers.Referrer = profileUri;
+#pragma warning disable SYSLIB0014
+   HttpWebRequest postReq = WebRequest.CreateHttp(postUri);
+#pragma warning restore SYSLIB0014
+   postReq.Method = "POST";
+   postReq.ContentType = "application/x-www-form-urlencoded; charset=UTF-8";
+   postReq.ContentLength = bodyBytes.Length;
+   postReq.CookieContainer = cookies;
+   postReq.Proxy = proxy;
+   postReq.Referer = profileUri.AbsoluteUri;
+   postReq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 
-   using HttpResponseMessage resp = await client.SendAsync(req);
-   string raw = await resp.Content.ReadAsStringAsync();
+   using (Stream reqStream = await postReq.GetRequestStreamAsync()) {
+    await reqStream.WriteAsync(bodyBytes, 0, bodyBytes.Length);
+   }
+
+   using HttpWebResponse postResp = (HttpWebResponse)await postReq.GetResponseAsync();
+   using StreamReader reader = new(postResp.GetResponseStream(), Encoding.UTF8);
+   string raw = await reader.ReadToEndAsync();
 
    return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
     ? "Успешно отправлен!"
-    : $"Ответ Steam ({(int)resp.StatusCode}): {raw}";
+    : $"Ответ Steam ({(int)postResp.StatusCode}): {raw}";
   } catch (Exception ex) {
    return $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
   }
