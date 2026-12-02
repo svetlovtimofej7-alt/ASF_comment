@@ -7,12 +7,11 @@ using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Plugins.Interfaces;
 using ArchiSteamFarm.Steam;
-using ArchiSteamFarm.Steam.Interaction;
 
 namespace ASFCommentPlugin;
 
 [Export(typeof(IPlugin))]
-public sealed class Plugin : IBotCommand2 {
+public sealed class Plugin : IBotCommand {
  private static readonly Random Rng = new();
  public string Name => nameof(Plugin);
  public Version Version => typeof(Plugin).Assembly.GetName().Version ?? new Version(1, 0, 0, 0);
@@ -22,8 +21,8 @@ public sealed class Plugin : IBotCommand2 {
   return Task.CompletedTask;
  }
 
- public async Task<string?> OnBotCommand(Bot bot, EAccess access, string message, string[] args, ulong steamID = 0) {
-  if (access < EAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
+ public async Task<string?> OnBotCommand(Bot bot, Bot.EAccess access, string message, string[] args, ulong steamID = 0) {
+  if (access < Bot.EAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
    return null;
   }
 
