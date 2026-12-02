@@ -1,14 +1,22 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <OutputType>Library</OutputType>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="System.Composition.AttributedModel" Version="*" />
-    <Reference Include="asf/ArchiSteamFarm.dll">
-      <Private>false</Private>
-    </Reference>
-  </ItemGroup>
-</Project>
+name: Build ASF Plugin
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+      - name: Download ASF
+        run: |
+          URL=$(curl -s https://github.com | grep -o 'https://[^"]*ASF-win-x64.zip' | head -n 1)
+          echo "Downloading $URL"
+          curl -fL -o asf.zip "$URL"
+          unzip asf.zip -d asf
+      - run: dotnet publish -c Release -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ASFCommentPlugin
+          path: out/ASFCommentPlugin.dll
