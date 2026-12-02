@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Composition;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
@@ -77,21 +78,22 @@ public sealed class Plugin : IBotCommand {
  private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text) {
   try {
    Uri requestUri = new($"https://steamcommunity.com{targetId}/-1/");
+   Uri refererUri = new($"https://steamcommunity.com{targetId}");
    Dictionary<string, string> data = new() {
     { "comment", text },
     { "count", "6" },
     { "feature2", "-1" }
    };
 
-   var response = await bot.ArchiWebHandler.UrlPostToHtmlDocumentWithSession(requestUri, data: data);
+   var response = await bot.ArchiWebHandler.UrlPostToJsonObjectWithSession<JsonElement>(requestUri, data: data, referer: refererUri);
    if (response == null) {
-    return "Ошибка ответа от Steam (проверь приватность профиля или прокси).";
+    return "Steam не ответил (проверь прокси или статус аккаунта).";
    }
 
-   string html = response.Content?.Source.Text ?? "";
-   return html.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
+   string raw = response.Content.ToString();
+   return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
     ? "Успешно отправлен!"
-    : "Steam отклонил комментарий (возможно, закрыта стена или лимит спама).";
+    : $"Ответ Steam: {raw}";
   } catch (Exception ex) {
    return $"Ошибка: {ex.Message}";
   }
