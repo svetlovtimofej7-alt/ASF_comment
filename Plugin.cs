@@ -63,7 +63,7 @@ public sealed class Plugin : IBotCommand {
     ? customText
     : fileComments[Rng.Next(fileComments.Length)];
 
-   string res = await PostCommentAsync(currentBot, targetId, textToSend);
+   string res = await PostCommentAsync(currentBot, targetId, textToSend, cancellationToken);
    results.Add($"[{currentBot.BotName}] {res} (\"{textToSend}\")");
 
    if (index < bots.Count) {
@@ -76,37 +76,40 @@ public sealed class Plugin : IBotCommand {
   return string.Join(Environment.NewLine, results);
  }
 
- private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text) {
+ private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text, CancellationToken cancellationToken) {
   try {
    Uri communityUri = new("https://steamcommunity.com");
    Uri profileUri = new($"https://steamcommunity.com{targetId}");
    Uri postUri = new($"https://steamcommunity.com{targetId}/-1/");
 
-   await bot.ArchiWebHandler.WebBrowser.UrlGetToHtmlDocument(profileUri);
+   HttpClient http = bot.ArchiWebHandler.WebBrowser.HttpClient;
+
+   using HttpRequestMessage getReq = new(HttpMethod.Get, profileUri);
+   using HttpResponseMessage getRes = await http.SendAsync(getReq, cancellationToken);
 
    CookieCollection cookies = bot.ArchiWebHandler.WebBrowser.CookieContainer.GetCookies(communityUri);
    string? sessionId = cookies["sessionid"]?.Value;
 
    if (string.IsNullOrEmpty(sessionId)) {
-    return "Не удалось получить sessionid (проверь прокси или вход в аккаунт).";
+    return $"Не получен sessionid (HTTP {(int)getRes.StatusCode}).";
    }
 
-   Dictionary<string, string> data = new() {
+   using FormUrlEncodedContent content = new(new Dictionary<string, string> {
     { "comment", text },
     { "count", "6" },
     { "sessionid", sessionId },
     { "feature2", "-1" }
-   };
+   });
 
-   var response = await bot.ArchiWebHandler.WebBrowser.UrlPostToHtmlDocument(postUri, data: data, referer: profileUri);
-   if (response == null) {
-    return "Steam не ответил на запрос отправки.";
-   }
+   using HttpRequestMessage postReq = new(HttpMethod.Post, postUri) { Content = content };
+   postReq.Headers.Referrer = profileUri;
 
-   string raw = response.Content?.Source.Text ?? "";
+   using HttpResponseMessage postRes = await http.SendAsync(postReq, cancellationToken);
+   string raw = await postRes.Content.ReadAsStringAsync(cancellationToken);
+
    return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
     ? "Успешно отправлен!"
-    : $"Ответ Steam: {raw}";
+    : $"Ответ Steam ({(int)postRes.StatusCode}): {raw}";
   } catch (Exception ex) {
    return $"Ошибка: {ex.Message}";
   }
