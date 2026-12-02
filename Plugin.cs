@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.Composition;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm.Core;
@@ -77,20 +78,32 @@ public sealed class Plugin : IBotCommand {
 
  private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text) {
   try {
-   Uri requestUri = new($"https://steamcommunity.com{targetId}/-1/");
-   Uri refererUri = new($"https://steamcommunity.com{targetId}");
+   Uri communityUri = new("https://steamcommunity.com");
+   Uri profileUri = new($"https://steamcommunity.com{targetId}");
+   Uri postUri = new($"https://steamcommunity.com{targetId}/-1/");
+
+   await bot.ArchiWebHandler.WebBrowser.UrlGetToHtmlDocument(profileUri);
+
+   CookieCollection cookies = bot.ArchiWebHandler.WebBrowser.CookieContainer.GetCookies(communityUri);
+   string? sessionId = cookies["sessionid"]?.Value;
+
+   if (string.IsNullOrEmpty(sessionId)) {
+    return "Не удалось получить sessionid (проверь прокси или вход в аккаунт).";
+   }
+
    Dictionary<string, string> data = new() {
     { "comment", text },
     { "count", "6" },
+    { "sessionid", sessionId },
     { "feature2", "-1" }
    };
 
-   var response = await bot.ArchiWebHandler.UrlPostToJsonObjectWithSession<JsonElement>(requestUri, data: data, referer: refererUri);
+   var response = await bot.ArchiWebHandler.WebBrowser.UrlPostToHtmlDocument(postUri, data: data, referer: profileUri);
    if (response == null) {
-    return "Steam не ответил (проверь прокси или статус аккаунта).";
+    return "Steam не ответил на запрос отправки.";
    }
 
-   string raw = response.Content.ToString();
+   string raw = response.Content?.Source.Text ?? "";
    return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
     ? "Успешно отправлен!"
     : $"Ответ Steam: {raw}";
