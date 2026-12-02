@@ -7,8 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Composition.AttributedModel" Version="*" />
-    <Reference Include="ArchiSteamFarm">
-      <HintPath>asf/ArchiSteamFarm.exe</HintPath>
+    <Reference Include="asf/ArchiSteamFarm.dll">
       <Private>false</Private>
     </Reference>
   </ItemGroup>
