@@ -9,6 +9,10 @@ jobs:
         with:
           dotnet-version: '11.0.x'
           dotnet-quality: 'preview'
+      - name: Download ASF
+        run: |
+          curl -fL -o asf.zip https://github.com
+          unzip asf.zip -d asf
       - run: dotnet publish -c Release -o out
       - uses: actions/upload-artifact@v4
         with:
