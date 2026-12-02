@@ -6,8 +6,7 @@
     <OutputType>Library</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Composition.AttributedModel" Version="*" />
-    <Reference Include="asf/ArchiSteamFarm.exe">
+    <Reference Include="asf/*.dll">
       <Private>false</Private>
     </Reference>
   </ItemGroup>
