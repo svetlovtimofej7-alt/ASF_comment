@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Composition;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -86,18 +87,29 @@ public sealed class Plugin : IBotCommand {
     { "feature2", "-1" }
    };
 
-   dynamic webHandler = bot.ArchiWebHandler;
-   var response = await webHandler.UrlPostToJsonObjectWithSession<JsonElement>(postUri, data: data, referer: profileUri);
-   if (response == null) {
-    return "Steam не ответил (проверь прокси или статус аккаунта).";
+   object handler = bot.ArchiWebHandler;
+   MethodInfo? method = handler.GetType()
+    .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+    .FirstOrDefault(m => m.Name == "UrlPostToJsonObjectWithSession" && m.IsGenericMethodDefinition);
+
+   if (method == null) {
+    return "Метод UrlPostToJsonObjectWithSession не найден в текущей версии ASF.";
    }
 
-   string raw = response.Content.ToString();
-   return raw.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
-    ? "Успешно отправлен!"
-    : $"Ответ Steam: {raw}";
-  } catch (Exception ex) {
-   return $"Ошибка: {ex.Message}";
-  }
- }
-}
+   MethodInfo genericMethod = method.MakeGenericMethod(typeof(JsonElement));
+   ParameterInfo[] pars = genericMethod.GetParameters();
+   object?[] invokeArgs = new object?[pars.Length];
+   invokeArgs[0] = postUri;
+
+   for (int i = 1; i < pars.Length; i++) {
+    if (pars[i].Name == "data") {
+     invokeArgs[i] = data;
+    } else if (pars[i].Name == "referer") {
+     invokeArgs[i] = profileUri;
+    } else {
+     invokeArgs[i] = pars[i].HasDefaultValue ? pars[i].DefaultValue : null;
+    }
+   }
+
+   Task task = (Task)genericMethod.Invoke(handler, invokeArgs)!;
+   await task.Conf
