@@ -87,7 +87,7 @@ public sealed class Plugin : IBotCommand {
     { "feature2", "-1" }
    };
 
-   object handler = bot.ArchiWebHandler;
+   object handler = bot.GetType().GetProperty("ArchiWebHandler")!.GetValue(bot)!;
    MethodInfo? method = handler.GetType()
     .GetMethods(BindingFlags.Public | BindingFlags.Instance)
     .FirstOrDefault(m => m.Name == "UrlPostToJsonObjectWithSession" && m.IsGenericMethodDefinition);
