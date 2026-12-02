@@ -62,7 +62,7 @@ public sealed class Plugin : IBotCommand {
     ? customText
     : fileComments[Rng.Next(fileComments.Length)];
 
-   string res = await PostCommentAsync(currentBot, targetId, textToSend, cancellationToken);
+   string res = await PostCommentAsync(currentBot, targetId, textToSend);
    results.Add($"[{currentBot.BotName}] {res} (\"{textToSend}\")");
 
    if (index < bots.Count) {
@@ -75,7 +75,7 @@ public sealed class Plugin : IBotCommand {
   return string.Join(Environment.NewLine, results);
  }
 
- private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text, CancellationToken cancellationToken) {
+ private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text) {
   try {
    Uri profileUri = new UriBuilder("https", "steamcommunity.com", 443, $"profiles/{targetId}/").Uri;
    Uri postUri = new UriBuilder("https", "steamcommunity.com", 443, $"comment/Profile/post/{targetId}/-1/").Uri;
@@ -86,7 +86,8 @@ public sealed class Plugin : IBotCommand {
     { "feature2", "-1" }
    };
 
-   var response = await bot.ArchiWebHandler.UrlPostToJsonObjectWithSession<JsonElement>(postUri, data: data, referer: profileUri, cancellationToken: cancellationToken);
+   dynamic webHandler = bot.ArchiWebHandler;
+   var response = await webHandler.UrlPostToJsonObjectWithSession<JsonElement>(postUri, data: data, referer: profileUri);
    if (response == null) {
     return "Steam не ответил (проверь прокси или статус аккаунта).";
    }
