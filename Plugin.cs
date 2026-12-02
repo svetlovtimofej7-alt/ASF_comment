@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Composition;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using ArchiSteamFarm.Core;
+using ArchiSteamFarm.Plugins.Interfaces;
+using ArchiSteamFarm.Steam;
+using ArchiSteamFarm.Steam.Interaction;
+
+namespace ASFCommentPlugin;
+
+[Export(typeof(IPlugin))]
+public sealed class Plugin : IBotCommand2 {
+ private static readonly Random Rng = new();
+ public string Name => nameof(Plugin);
+ public Version Version => typeof(Plugin).Assembly.GetName().Version ?? new Version(1, 0, 0, 0);
+
+ public Task OnLoaded() {
+  ASF.ArchiLogger.LogGenericInfo("ASFCommentPlugin загружен! Команда: comment <бот/ASF> <SteamID64> [текст]");
+  return Task.CompletedTask;
+ }
+
+ public async Task<string?> OnBotCommand(Bot bot, EAccess access, string message, string[] args, ulong steamID = 0) {
+  if (access < EAccess.Master || args.Length < 3 || !args[0].Equals("comment", StringComparison.OrdinalIgnoreCase)) {
+   return null;
+  }
+
+  HashSet<Bot>? bots = Bot.GetBots(args[1]);
+  if (bots == null || bots.Count == 0) {
+   return $"Бот {args[1]} не найден!";
+  }
+
+  if (!ulong.TryParse(args[2], out ulong targetId)) {
+   return "Неверный SteamID64!";
+  }
+
+  string? customText = args.Length > 3 ? string.Join(" ", args.Skip(3)) : null;
+  string[] fileComments = File.Exists("comments.txt")
+   ? File.ReadAllLines("comments.txt").Where(l => !string.IsNullOrWhiteSpace(l)).ToArray()
+   : Array.Empty<string>();
+
+  if (string.IsNullOrWhiteSpace(customText) && fileComments.Length == 0) {
+   return "Укажи текст в команде или создай файл comments.txt в папке ASF!";
+  }
+
+  List<string> results = new();
+  int index = 0;
+
+  foreach (Bot currentBot in bots) {
+   index++;
+   if (!currentBot.IsConnectedAndLoggedOn) {
+    results.Add($"[{currentBot.BotName}] Не в сети.");
+    continue;
+   }
+
+   string textToSend = !string.IsNullOrWhiteSpace(customText)
+    ? customText
+    : fileComments[Rng.Next(fileComments.Length)];
+
+   string res = await PostCommentAsync(currentBot, targetId, textToSend);
+   results.Add($"[{currentBot.BotName}] {res} (\"{textToSend}\")");
+
+   if (index < bots.Count) {
+    int delaySec = Rng.Next(35, 56);
+    ASF.ArchiLogger.LogGenericInfo($"Пауза {delaySec} сек. перед следующим ботом...");
+    await Task.Delay(delaySec * 1000);
+   }
+  }
+
+  return string.Join(Environment.NewLine, results);
+ }
+
+ private static async Task<string> PostCommentAsync(Bot bot, ulong targetId, string text) {
+  try {
+   Uri requestUri = new($"https://steamcommunity.com{targetId}/-1/");
+   Dictionary<string, string> data = new() {
+    { "comment", text },
+    { "count", "6" },
+    { "feature2", "-1" }
+   };
+
+   var response = await bot.ArchiWebHandler.UrlPostToHtmlDocumentWithSession(requestUri, data: data);
+   if (response == null) {
+    return "Ошибка ответа от Steam (проверь приватность профиля или прокси).";
+   }
+
+   string html = response.Content?.Source.Text ?? "";
+   return html.Contains("\"success\":true", StringComparison.OrdinalIgnoreCase)
+    ? "Успешно отправлен!"
+    : "Steam отклонил комментарий (возможно, закрыта стена или лимит спама).";
+  } catch (Exception ex) {
+   return $"Ошибка: {ex.Message}";
+  }
+ }
+}
