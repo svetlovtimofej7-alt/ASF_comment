@@ -93,7 +93,7 @@ public sealed class Plugin : IBotCommand {
     .FirstOrDefault(m => m.Name == "UrlPostToJsonObjectWithSession" && m.IsGenericMethodDefinition);
 
    if (method == null) {
-    return "Метод UrlPostToJsonObjectWithSession не найден в текущей версии ASF.";
+    return "Метод UrlPostToJsonObjectWithSession не найден.";
    }
 
    MethodInfo genericMethod = method.MakeGenericMethod(typeof(JsonElement));
@@ -112,9 +112,7 @@ public sealed class Plugin : IBotCommand {
    }
 
    Task task = (Task)genericMethod.Invoke(handler, invokeArgs)!;
-   await task.ConfigureAwait(false);
-
-   object? response = task.GetType().GetProperty("Result")?.GetValue(task);
+   await task.ConfigureAwait(false);object? response = task.GetType().GetProperty("Result")?.GetValue(task);
    if (response == null) {
     return "Steam не ответил (проверь прокси или статус аккаунта).";
    }
