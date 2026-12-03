@@ -23,7 +23,7 @@ public sealed class Plugin : IBotCommand {
  public Version Version => typeof(Plugin).Assembly.GetName().Version ?? new Version(1, 0, 0, 0);
 
  public Task OnLoaded(CancellationToken cancellationToken = default) {
-  ASF.ArchiLogger.LogGenericInfo("ASFCommentPlugin загружен! Команда: comment <бот/ASF> <SteamID64> [текст]");
+  ASF.ArchiLogger.LogGenericInfo("ASFCommentPlugin загружен! Команды: comment <кол-во | бот | ASF> <SteamID64> [текст]");
   return Task.CompletedTask;
  }
 
@@ -32,28 +32,55 @@ public sealed class Plugin : IBotCommand {
    return null;
   }
 
-  HashSet<Bot>? bots = Bot.GetBots(args[1]);
-  if (bots == null || bots.Count == 0) {
-   return $"Бот {args[1]} не найден!";
-  }
-
   if (!ulong.TryParse(args[2], out ulong targetId)) {
    return "Неверный SteamID64!";
   }
 
-  string? customText = args.Length > 3 ? string.Join(" ", args.Skip(3)) : null;
-  string[] fileComments = File.Exists("comments.txt")
-   ? File.ReadAllLines("comments.txt").Where(l => !string.IsNullOrWhiteSpace(l)).ToArray()
-   : Array.Empty<string>();
+  List<Bot> selectedBots;
+  if (int.TryParse(args[1], out int count) && count > 0) {
+   HashSet<Bot>? allBots = Bot.GetBots("ASF");
+   if (allBots == null || allBots.Count == 0) {
+    return "Нет доступных ботов!";
+   }
 
-  if (string.IsNullOrWhiteSpace(customText) && fileComments.Length == 0) {
+   selectedBots = allBots
+    .Where(b => b.IsConnectedAndLoggedOn)
+    .OrderBy(_ => Rng.Next())
+    .Take(count)
+    .ToList();
+
+   if (selectedBots.Count == 0) {
+    return "Ни один бот сейчас не в сети!";
+   }
+
+   if (selectedBots.Count < count) {
+    ASF.ArchiLogger.LogGenericWarning($"Запрошено {count} комментариев, но в сети только {selectedBots.Count} ботов.");
+   }
+  } else {
+   HashSet<Bot>? bots = Bot.GetBots(args[1]);
+   if (bots == null || bots.Count == 0) {
+    return $"Бот {args[1]} не найден!";
+   }
+
+   selectedBots = bots.ToList();
+  }
+
+  string? customText = args.Length > 3 ? string.Join(" ", args.Skip(3)) : null;
+  List<string> fileComments = File.Exists("comments.txt")
+   ? File.ReadAllLines("comments.txt")
+    .Where(l => !string.IsNullOrWhiteSpace(l))
+    .OrderBy(_ => Rng.Next())
+    .ToList()
+   : new List<string>();
+
+  if (string.IsNullOrWhiteSpace(customText) && fileComments.Count == 0) {
    return "Укажи текст в команде или создай файл comments.txt в папке ASF!";
   }
 
   List<string> results = new();
   int index = 0;
 
-  foreach (Bot currentBot in bots) {
+  foreach (Bot currentBot in selectedBots) {
    index++;
    if (!currentBot.IsConnectedAndLoggedOn) {
     results.Add($"[{currentBot.BotName}] Не в сети.");
@@ -62,14 +89,14 @@ public sealed class Plugin : IBotCommand {
 
    string textToSend = !string.IsNullOrWhiteSpace(customText)
     ? customText
-    : fileComments[Rng.Next(fileComments.Length)];
+    : fileComments[(index - 1) % fileComments.Count];
 
    string res = await PostCommentAsync(currentBot, targetId, textToSend);
    results.Add($"[{currentBot.BotName}] {res} (\"{textToSend}\")");
 
-   if (index < bots.Count) {
+   if (index < selectedBots.Count) {
     int delaySec = Rng.Next(35, 56);
-    ASF.ArchiLogger.LogGenericInfo($"Пауза {delaySec} сек. перед следующим ботом...");
+    ASF.ArchiLogger.LogGenericInfo($"Пауза {delaySec} сек. перед следующим ботом ({index}/{selectedBots.Count})...");
     await Task.Delay(delaySec * 1000, cancellationToken);
    }
   }
